@@ -588,7 +588,7 @@ Where the member is itself a [[ref: VTC]] or [[ref: VTN]], the member-issued VMC
 
 #### Community-Anchored Zero-Knowledge Proof
 
-A VRC is a signed verifiable credential. It MAY be presented and verified using standard W3C VC presentation methods when privacy preservation is not required, and it SHOULD be presented using a zero-knowledge proof whenever privacy preservation is desired. Community membership is **not** a precondition for issuing, holding, or presenting a VRC; two entities that do not share (or do not hold) a [[ref: VMC]] can still exchange VRCs, and the resulting edges are valid trust attestations standing on their cryptographic signatures and on whatever real-world context the parties bring to them.
+A VRC is a signed verifiable credential. It MAY be presented and verified using standard W3C VC presentation methods when privacy preservation is not required, and it SHOULD be presented using a zero-knowledge proof whenever privacy preservation is desired. Community membership is **not** a precondition for issuing, holding, or presenting a VRC; two entities that do not share (or do not hold) a [[ref: VMC]] can still exchange VRCs, and each such VRC is a valid trust attestation standing on its cryptographic signature and on whatever real-world context the parties bring to it. Whether a verifier additionally treats such a VRC as a [[ref: DTG edge]] is a separate determination, made per [Edge Verifiability](#edge-verifiability), which requires the issuer's completed membership in a [[ref: VTC]] that verifier accepts.
 
 When both parties to a VRC hold VMCs from the same community, the holder MAY construct a community-anchored ZKP of the relationship. In such a proof, the holder demonstrates:
 
