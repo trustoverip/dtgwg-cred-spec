@@ -799,7 +799,7 @@ Where a verifier expresses its anchor set by naming a [[ref: VTN]], and that VTN
 
 Each half of an edge is issued and signed by its own issuer, and is evaluated independently under this section. Nothing here requires a single credential to carry signatures from both peers, requires both halves of an edge to satisfy this section, or requires them to satisfy it by the same route.
 
-A credential that does not satisfy condition 2 remains a valid attestation by its issuer. A verifier MAY treat such a credential as an edge of its own graph, on evidence this specification does not define, such as its own knowledge of the issuer. Such an edge is not a [[ref: DTG edge]] under this section: it carries no community assurance, and no other verifier can be expected to accept it.
+A credential that does not satisfy condition 2 remains a valid attestation by its issuer. A verifier MAY treat such a credential as an edge of its own graph, on evidence this specification does not define, such as its own knowledge of the issuer. The result is a [[ref: verifier-local edge]], not a [[ref: DTG edge]]: it carries no community assurance, and no other verifier can be expected to accept it.
 
 **Note:** The identity linkage on which the proof route depends — that the party controlling the identifier appearing in the credential is the party holding the VMC under a different identifier — is not yet encoded by this credential model. Until that encoding is specified, the proof route states an intended design goal rather than an implementable construction, and implementations SHOULD expect the encoding to constrain the proof's witness data. It does not affect whether an edge established by that route counts.
 
