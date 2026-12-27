@@ -171,7 +171,15 @@ A declared scope binds its controller's own disclosure. As such it constrains ho
 
 For example, a member may declare the identifier they use with a [[ref: VTC]] `pairwise`, but that declaration stays truthful only if the VTC keeps it so. A VTC that publishes a member directory, or that presents a member-issued [[ref: VMC]] to a third party as permitted by [Privacy Considerations](#privacy-considerations), has widened the identifier's exposure without the member having chosen it.
 
-A VTC that issues VMCs MUST therefore publish, in its governance framework or its trust registry, whether member identifiers are disclosed beyond the [[ref: VTA]] and to whom. A verifier MUST NOT infer from a member's `pairwise` declaration that the community treats the identifier as such, and a VTA SHOULD make the community's answer available to a prospective member before that member chooses a scope for joining.
+A VTC that issues VMCs MUST therefore publish, in its governance framework or its trust registry, its **disclosure practice**: whether member identifiers are disclosed beyond the [[ref: VTA]], to whom, and whether that depends on the scope a member declared. The VTC MUST ensure that its disclosure practice is made available to a prospective member before that member chooses a scope for joining — ordinarily through its VTA — so that the choice is made knowing what the community will do with it. Each published version of a disclosure practice SHOULD be dated and SHOULD remain available after it is superseded, so that a member can later show which practice applied when they joined.
+
+A published practice binds the VTC that published it. A VTC MUST NOT disclose a member's identifier beyond the practice it had published when that member joined. A changed practice applies only to members who join, or who re-acknowledge their membership, after the change, and the VTC MUST ensure that a member is told of the change before that member re-acknowledges.
+
+A community can require re-acknowledgement — a short `validUntil` on its grant forces it (see [Membership Edge Completion](#membership-edge-completion)) — so a changed practice can in time reach every member who stays. A member who does not accept the change can decline to re-acknowledge, which ends the membership; this specification gives the member no narrower response. In particular, where a practice depends on declared scope, a member cannot change how it treats them by declaring a different scope for the same identifier, since all credentials issued under one identifier declare the same scope (see [Declaring a scope](#declaring-a-scope)); a different scope means rejoining under a new identifier.
+
+A VTC MAY publish that it **respects declared scope**. Such a VTC MUST NOT disclose a member identifier declared `pairwise` or `directed` beyond the VTA — in a member directory, by presenting the member-issued VMC to a third party, or otherwise — and MAY disclose one declared `public`. A prospective member of such a community can rely on their own declaration rather than having to read and weigh a practice, and can tell such a community apart from others before joining.
+
+None of this is something a verifier can check from the credentials. A verifier MUST NOT infer from a member's `pairwise` declaration that the community treats the identifier as such.
 
 The same holds for any [[ref: DTG edge]] whose halves are held by different parties: a declaration constrains its own controller, and the disclosure an identifier actually experiences is the widest of the places either party puts it.
 
@@ -213,7 +221,7 @@ All DTG credentials share this W3C VC structure (v2.0 shown; see [Legacy System 
 
 **Schema:**
 
-- `@context` (array, REQUIRED): MUST list `"https://www.w3.org/ns/credentials/v2"` first and `"https://registry.trustoverip.org/dtg/context/v1"` second, followed by any contexts a proof type, a predicate profile or a community vocabulary requires. The DTG context IRI is compared as an exact string, in exactly those bytes: scheme `https`, host `registry.trustoverip.org` with no `www.`, no trailing slash. See [Context Versions](#context-versions) below
+- `@context` (array, REQUIRED): MUST list `"https://www.w3.org/ns/credentials/v2"` first and a DTG context version that [Context Versions](#context-versions) admits — `"https://registry.trustoverip.org/dtg/context/v1"` or a later version — second, followed by any contexts a proof type, a predicate profile or a community vocabulary requires. The DTG context IRI is compared as an exact string, in exactly those bytes: scheme `https`, host `registry.trustoverip.org` with no `www.`, no trailing slash. See [Context Versions](#context-versions) below
 - `type` (array, REQUIRED): MUST include `"VerifiableCredential"`, `"DTGCredential"`, and exactly one concrete subtype
 - `issuer` (string, REQUIRED): DID of the issuing entity. Its [[ref: correlation scope]] is declared in `issuerScope` rather than encoded in the identifier — see [Correlation Scope](#correlation-scope)
 - `issuerScope` (string, REQUIRED): the [[ref: correlation scope]] its controller declares for the identifier in `issuer`, exactly one of `pairwise`, `directed` or `public`, compared case-sensitively. A credential declares only its own issuer's scope, never that of its subject or counterparty ([Declaring a scope](#declaring-a-scope)). A verifier MUST reject a credential whose `issuerScope` is absent or is not one of the three values. The context defines `issuerScope` as a plain string; the constraint on its value is this specification's, and the schema of every concrete type carries it
@@ -222,6 +230,7 @@ All DTG credentials share this W3C VC structure (v2.0 shown; see [Legacy System 
 - `credentialSubject` (object, REQUIRED):
   - `id` (string, REQUIRED): DID of the subject
   - Additional type-specific properties
+- `salt` (string, REQUIRED under context `v3` and later; MUST NOT be present under `v1` or `v2`, which do not define it — see [Context Versions](#context-versions)): a blinding value inside what the proof and every digest of this credential cover, so that a digest referencing the credential cannot be tested against guessed content (see [Digest Encoding](#digest-encoding)). An issuer MUST generate it as exactly 32 bytes from a cryptographically secure random number generator, fresh for each credential, never reused and never derived from any other member of the credential, and MUST encode it as Multibase base-58-btc (prefix `z`). Re-proofing a credential with identical claims keeps its salt; re-issuing it draws a new one, and with it a new digest. A verifier MUST reject a credential that lists a context version defining `salt` and either carries none or carries one that does not decode to 32 bytes. Where a selective-disclosure suite is used, `salt` MUST be a mandatory-disclosure member: a derived credential without it cannot be matched to any digest that references it. Disclosing the salt is necessary for that match rather than sufficient: a digest covers the whole credential apart from `proof`, so a derived credential that withholds any other member cannot be matched either
 - `taskContext` (string, OPTIONAL unless a credential type or profile requires it): the `id` of the document that initiated the innermost [trust task](https://glossary.trustoverip.org/#term:trust-tasks) exchange attesting what this credential states. See [Trust Task Context Binding](#trust-task-context-binding).
 - `taskDigestMultibase` (string, REQUIRED wherever `taskContext` is REQUIRED, OPTIONAL otherwise): the task digest of the document `taskContext` names. `taskContext` locates the exchange; `taskDigestMultibase` binds the credential to it. See [The `taskDigestMultibase` Property](#the-taskdigestmultibase-property).
 - `proof` (object, REQUIRED): a [W3C Data Integrity](https://www.w3.org/TR/vc-data-integrity/) proof. `proof.type` MUST be `DataIntegrityProof`, with the cryptographic suite named in `proof.cryptosuite`, so that changing suite changes a value rather than the schema. The RECOMMENDED suite is [`eddsa-jcs-2022`](https://www.w3.org/TR/vc-di-eddsa/): its JSON Canonicalization Scheme ([RFC 8785](https://datatracker.ietf.org/doc/html/rfc8785)) transformation needs no `@context` resolution at verification time, so a credential stays verifiable offline — including one formed in person and synchronized later — and it is the canonicalization this specification already uses for digests ([Digest Encoding](#digest-encoding)). A governing [[ref: VTC]] or [[ref: VTN]] MAY require another registered suite. Selective-disclosure and zero-knowledge presentation mechanisms are not carried by this property; see [Zero-Knowledge and Selective Disclosure](#zero-knowledge-and-selective-disclosure)
@@ -255,7 +264,7 @@ All DTG credentials share this W3C VC structure (v2.0 shown; see [Legacy System 
 
 ### Context Versions
 
-The credential context is published by the [DTG VSC Predicate Registry](#related-specifications) as one frozen document per version. `https://registry.trustoverip.org/dtg/context/v1` is the version this Working Draft requires, except that a [[ref: VAC]] stating `purposes` (see [Purposes of Use](#purposes-of-use)) requires the context version that defines it, `https://registry.trustoverip.org/dtg/context/v2`; a credential that carries no member `v2` added MAY continue to list `v1`. Once published, a context version is never edited, not even editorially, and every version ever published stays served at its IRI; a change to what credentials carry — a term added, renamed or retyped, including an additional member of a predicate profile such as `witnessContext` — is a new version, listed in a new revision of this section. Every term the context defines is `@protected`, and every type and property IRI it defines is minted under the unversioned `https://registry.trustoverip.org/dtg/credentials#`, so a term keeps its IRI across context versions.
+The credential context is published by the [DTG VSC Predicate Registry](#related-specifications) as one frozen document per version. `https://registry.trustoverip.org/dtg/context/v1` is the version this Working Draft requires, except that a [[ref: VAC]] stating `purposes` (see [Purposes of Use](#purposes-of-use)) requires the context version that defines it, `https://registry.trustoverip.org/dtg/context/v2`; a credential that carries no member `v2` added MAY continue to list `v1`. Both statements hold only until `v3` is recorded below; from then on every credential lists `v3` or a later version. Once published, a context version is never edited, not even editorially, and every version ever published stays served at its IRI; a change to what credentials carry — a term added, renamed or retyped, including an additional member of a predicate profile such as `witnessContext` — is a new version, listed in a new revision of this section. Every term the context defines is `@protected`, and every type and property IRI it defines is minted under the unversioned `https://registry.trustoverip.org/dtg/credentials#`, so a term keeps its IRI across context versions.
 
 Each published version is byte-frozen. Their SHA-256 digests, as a Multihash encoded in Multibase base-58-btc as [Digest Encoding](#digest-encoding) specifies, are:
 
@@ -264,9 +273,13 @@ Each published version is byte-frozen. Their SHA-256 digests, as a Multihash enc
 | `v1` | `zQmSWyCagdx8oPfXn3piSUx6yqVy5MZ7ZG7nW1TC64QvKZh` | `3e1376acf401016a0162c1cdb31e44a85a7dd56749caed94a1dc0a0be6cbb448` |
 | `v2` | `zQmcoSakfDBfPW2DiLWH3eAAm6uJWDuLyifKQ9tCs8NuiH7` | `d6e096472559b01d199af52260d76863bd2be7580bc2398bcd18fc3a2b9f533a` |
 
-`v2` is `v1` with one term added, `purposes`, carrying its own protected context in which `scope` and `purposes` are defined, so that neither redefines the protected `scope` of `authority`.
+`v2` is `v1` with one term added, `purposes`, carrying its own protected context in which `scope` and `purposes` are defined, so that neither redefines the protected `scope` of `authority`. `v3` is `v2` with one term added, the top-level `salt` that [Base Structure](#base-structure) defines. Once `v3`'s digest is recorded above, every DTG credential MUST list `v3` or a later version, and so carries a salt; `v1` and `v2` remain served and are not reissued. Verifiers SHOULD use a local copy of each context matching its digest and SHOULD NOT dereference the IRI at verification time; the RECOMMENDED proof suite needs no context resolution to verify a credential, and a copy checked once against the digest is a copy that cannot change underneath a verifier.
 
-> **Editor's note:** A [[ref: VDC]]'s `delegation.redelegable` (see [VDC](#vdc-verifiable-delegation-credential)) is not defined by `v1` or `v2`. It is to be added, as a protected term of `delegation` alongside `maxDepth`, in the next context version the registry publishes. Until that version's digest is recorded in the table above, issuers MUST NOT emit `redelegable`, and the rules that refer to it apply to no credential. Verifiers SHOULD use a local copy of each context matching its digest and SHOULD NOT dereference the IRI at verification time; the RECOMMENDED proof suite needs no context resolution to verify a credential, and a copy checked once against the digest is a copy that cannot change underneath a verifier.
+A credential that lists `v1` or `v2` carries no salt, so every digest that references it stays enumerable, and what is exposed is the content of the referenced credential to anyone who sees a credential referencing it — a cost that falls on the party who issues the reference as well as on the issuer who omitted the salt. Once `v3`'s digest is recorded above, a party asked to issue a credential that references an unsalted one — to acknowledge a grant, accept a delegation, witness an edge, or extend a chain — SHOULD decline, and a verifier SHOULD NOT accept a credential with a `validFrom` after that revision that lists `v1` or `v2`.
+
+> **Editor's note — `v3` is not yet published.** Its digest is recorded here when the registry publishes it. Until then no published context defines `salt`, so issuers MUST NOT emit it, the requirement to list `v3` has no effect, and the examples in this specification list `v1` or `v2` without a salt — except the salted pair in [Digest Encoding](#digest-encoding), which shows the form `v3` makes REQUIRED. The examples are updated when the digest is recorded.
+
+> **Editor's note:** A [[ref: VDC]]'s `delegation.redelegable` (see [VDC](#vdc-verifiable-delegation-credential)) is not defined by `v1`, `v2` or `v3`. It is to be added, as a protected term of `delegation` alongside `maxDepth`, in the first context version the registry publishes after `v3`. Until that version's digest is recorded in the table above, issuers MUST NOT emit `redelegable`, and the rules that refer to it apply to no credential.
 
 The order of `@context` matters. Every term the DTG context defines is protected, including generic names — `predicate` and `object` at the top level, and `scope`, `parent`, `event` and `method` inside the objects that define them — and JSON-LD rejects a document in which a later context redefines a protected term at the level where it is protected. A proof suite, predicate profile or community context listed after the DTG context therefore MUST NOT redefine a term the DTG context defines at the same level; a profile or community that needs a term of its own chooses a name the DTG context does not define, or scopes it under a property the DTG context does not define.
 
@@ -326,7 +339,59 @@ Issuers MUST use base-58-btc so that a single canonical form exists for any give
 
 Where a governing [[ref: VTC]] or [[ref: VTN]] requires a stronger hash, it MAY permit additional Multihash algorithm identifiers registered in [CID v1.0 §2.5](https://www.w3.org/TR/cid-1.0/#multihash). Because the algorithm is carried in the value itself, such a change does not alter the format of the property. Verifiers MUST reject a digest whose Multihash identifies an algorithm they do not accept, rather than treating it as a mismatch.
 
-> **Editor's note:** A digest over low-entropy content can be reversed by enumeration where the referenced credential is not disclosed, because an observer who knows the schema and the governing vocabulary can try the plausible values. None of the digest-valued members above is salted in this version. The `predicate` of a [[ref: VSC]] is a blinding target for the same reason: a term drawn from a small vocabulary is enumerable. Blinding them is cross-cutting work with the ZKP task force; this section fixes the encoding so that a blinding scheme can later change what is hashed without a second encoding migration.
+#### Salting
+
+A digest over low-entropy content can be reversed by enumeration where the referenced credential is not disclosed: an observer who knows the schema, the identifiers involved and the governing vocabulary can try plausible values until one reproduces the digest. Every DTG credential therefore carries a `salt` (see [Base Structure](#base-structure)), and because the salt is part of what step 1 canonicalizes, every digest of that credential covers it. One salt protects every reference to the credential at once — an acknowledgement, an acceptance, a statement about it, or a child in a chain — and changes nothing in how a reference is produced or matched: a party holding the referenced credential recomputes the digest exactly as above.
+
+**Example (a salted membership grant, and the acknowledgement that references it):**
+
+```json
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://registry.trustoverip.org/dtg/context/v3"
+  ],
+  "type": ["VerifiableCredential", "DTGCredential", "MembershipCredential"],
+  "issuer": "did:webvh:QmSbCcXWDDJmqE8m1nZ...:chess-club.example",
+  "issuerScope": "public",
+  "validFrom": "2026-01-06T10:00:00Z",
+  "salt": "zAtpL11vzB5mR79xkVZvZB8uhmX12KCU8xhZMiktywt6Q",
+  "credentialSubject": {
+    "id": "did:key:z6MkpTHR8VNs..."
+  },
+  "proof": { "//": "..." }
+}
+```
+
+```json
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://registry.trustoverip.org/dtg/context/v3"
+  ],
+  "type": ["VerifiableCredential", "DTGCredential", "MembershipCredential"],
+  "issuer": "did:key:z6MkpTHR8VNs...",
+  "issuerScope": "directed",
+  "validFrom": "2026-01-06T10:05:00Z",
+  "salt": "zCR9PkEvaSzJsy8sCVzx8xSYTmz1RGRuHHgKQSWdgbqJh",
+  "credentialSubject": {
+    "id": "did:webvh:QmSbCcXWDDJmqE8m1nZ...:chess-club.example",
+    "digestMultibase": "zQmbkPY32fN33xPXWjn4z2jCyXojqjCeQfdS3J7WTwgN4nM"
+  },
+  "proof": { "//": "..." }
+}
+```
+
+The acknowledgement's `digestMultibase` is the digest of the grant exactly as printed, truncated identifiers included and `proof` removed, so it reproduces. Without its `salt` the same grant digests to `zQmQMdYmuEYKbqp8rd56AysDLTamaUu41Me1Ew2huGkLPPF`, a value anyone who knows the community's identifier, the member's identifier and a plausible `validFrom` can reach by trying candidates — and so learn from the acknowledgement alone who joined what. With the salt, no candidate can be tested without the grant itself. The acknowledgement carries a salt of its own, so a credential that later references it is protected in the same way.
+
+What a salt does not do is equally part of the design:
+
+- **It does not make presentations unlinkable.** A salted digest is still the same value every time the referencing credential is shown, so two presentations of that credential are linked by it as by its signature and identifiers. Unlinkable presentation is zero-knowledge work; see [Zero-Knowledge and Selective Disclosure](#zero-knowledge-and-selective-disclosure).
+- **It is itself a linking value.** A salt is unique to its credential and is always disclosed, so every presentation derived from that credential carries the same salt and is linked by it — including under a selective-disclosure suite whose derived proofs would otherwise be unlinkable.
+- **It does not protect `taskDigestMultibase`.** That member references a Trust Task document, not a DTG credential, and the document carries no DTG salt.
+- **It does not blind a [[ref: VSC]]'s `predicate`.** A term drawn from a small vocabulary is enumerable whatever is hashed elsewhere, and blinding it is work for the ZKP task force.
+
+A predicate profile that defines a digest of its own over another object SHOULD either reference an object that carries a salt of at least the strength required here, or state why enumerating that digest's preimage is not a concern.
 
 ## Edge Credentials
 
@@ -409,7 +474,7 @@ A VMC is issued in each direction of a membership edge. The two directions are d
   - For the member-issued VMC: whatever the member declared for the identifier the grant names
 - `credentialSubject` (object, REQUIRED):
   - `id` (string, REQUIRED):
-    - For the community-issued VMC: DID of the member (a person, device, agent, service, or, for VTN-to-VTC membership, a member VTC)
+    - For the community-issued VMC: DID of the member (a person, device, agent, service, or, for VTN-to-VTC or VTN-to-VTN membership, a member VTC or a member VTN)
     - For the member-issued VMC: DID of the VTC or VTN
   - `digestMultibase` (string, REQUIRED on the member-issued VMC, MUST be omitted on the community-issued VMC): A cryptographic hash of the community-issued VMC being acknowledged, computed over the credential excluding its top-level `proof` member and encoded as specified in [Digest Encoding](#digest-encoding).
 
@@ -452,11 +517,54 @@ The member's identifier carries whatever [[ref: correlation scope]] the member d
   "validFrom": "2026-01-06T10:05:00Z",
   "credentialSubject": {
     "id": "did:webvh:QmSbCcXWDDJmqE8m1nZ...:chess-club.example",
-    "digestMultibase": "zQmZ3zhk4n6yVDrJwbo4FX5ou27L2tgNnuFRxYrQrGQfUUN"
+    "digestMultibase": "zQmVravSbajT8mJSuiqzbfkHdHpzsb95eJCXNMeK4Qmkboc"
   },
   "proof": { "//": "..." }
 }
 ```
+
+**Example (VTN-to-VTN membership — a national network's grant to a state network, and its acknowledgement):**
+
+Both ends are communities, so only `digestMultibase` tells the halves apart: the grant omits it, the acknowledgement carries the digest of the grant.
+
+```json
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://registry.trustoverip.org/dtg/context/v1"
+  ],
+  "type": ["VerifiableCredential", "DTGCredential", "MembershipCredential"],
+  "issuer": "did:webvh:QmNat...:health-au.example",
+  "issuerScope": "public",
+  "validFrom": "2026-11-01T09:00:00Z",
+  "validUntil": "2027-11-01T09:00:00Z",
+  "credentialSubject": {
+    "id": "did:webvh:QmNsw...:health-nsw.example"
+  },
+  "proof": { "//": "..." }
+}
+```
+
+```json
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://registry.trustoverip.org/dtg/context/v1"
+  ],
+  "type": ["VerifiableCredential", "DTGCredential", "MembershipCredential"],
+  "issuer": "did:webvh:QmNsw...:health-nsw.example",
+  "issuerScope": "public",
+  "validFrom": "2026-11-01T09:05:00Z",
+  "validUntil": "2027-11-01T09:00:00Z",
+  "credentialSubject": {
+    "id": "did:webvh:QmNat...:health-au.example",
+    "digestMultibase": "zQmQ2m37PpKMUqNJ8YJm4KopdjbniCy3ckR2AWqPLFSrfz3"
+  },
+  "proof": { "//": "..." }
+}
+```
+
+The state network's membership of the national network says nothing about its membership of any network the national network belongs to (see [Membership Edge Completion](#membership-edge-completion)).
 
 #### Membership Edge Completion
 
@@ -470,9 +578,15 @@ Where the subject of a community-issued VMC demonstrates possession of that cred
 
 Where a [[ref: VTC]], [[ref: VTN]], or any party other than the member asserts that an entity is a member, the verifier MUST require the member-issued VMC. A community-issued VMC alone MUST NOT be accepted as evidence that the named entity is a member. A community asserting an entity's membership MUST be able to produce the member-issued VMC that completes the edge. The third statement of a [Community-Anchored Zero-Knowledge Proof](#community-anchored-zero-knowledge-proof) is a claim of this kind; that section states what a verifier may conclude from it.
 
+A completed VMC pair establishes membership only between its two parties. Where the member is itself a [[ref: VTN]], as when networks are nested, a verifier MUST NOT infer from a chain of VMC pairs that a party is a member of any network other than the one that issued its own grant. Each pair in such a chain is evaluated on its own under this section. A verifier MAY follow a chain of completed pairs only as its own policy directs (see [Edge Verifiability](#edge-verifiability)); such traversal is a verifier decision and is not an inference that the credentials license.
+
+> **Note — a listing is not a grant.** *Informative.* A [[ref: VTN]] may put a community or another network in its published set without that party's agreement. Such a listing is a statement about the listed party, not an offer of membership, and is expressed as a [[ref: VSC]] under the [`https://registry.trustoverip.org/dtg/vsc/lists/1`](https://registry.trustoverip.org/dtg/vsc/lists/1) predicate rather than as an unacknowledged community-issued VMC. A listing alone establishes no membership: the listed party becomes a member only through a completed VMC pair, and may reject the listing with a [`https://registry.trustoverip.org/dtg/vsc/repudiates/1`](https://registry.trustoverip.org/dtg/vsc/repudiates/1) statement naming its digest.
+
 The member-issued VMC is the member's consent artifact, and this is why the pair is required rather than a single directed credential. A community can always issue a credential naming someone as a member, but it cannot produce the acknowledgement without that party's signature. Requiring the acknowledgement therefore makes unconsented membership claims unprovable — and a community that cannot show one is visibly asserting a membership that was never agreed to.
 
-> **Editor's note — membership lifecycle:** Withdrawal, revocation, and re-issuance of either VMC, and the protocol by which the pair is exchanged, are deferred to the planned DTG Core Trust Task Protocols specification (see [Related Specifications](#related-specifications)). Because the member is the issuer of the member-issued VMC, withdrawal of consent is self-sovereign and requires no cooperation from the community. The open question left to that specification is where a verifier discovers the status of a member-issued VMC, which must be under the member's control rather than the community's trust registry, so that a member never depends on the community to invalidate their own credential. Until that mechanism exists, a verifier can confirm that an acknowledgement matches its grant but cannot learn that it has since been withdrawn. Two interim controls follow from `digestMultibase` binding the acknowledgement to the grant's claims: a short `validUntil` on the community-issued VMC forces periodic re-acknowledgement, because a re-issued grant carries different claims and therefore a different digest that the earlier acknowledgement no longer matches; and a short `validUntil` on the member-issued VMC bounds how long the community holds a presentable proof of the member's consent (see [Privacy Considerations](#privacy-considerations)).
+> **Editor's note — membership lifecycle:** Withdrawal, revocation, and re-issuance of either VMC, and the protocol by which the pair is exchanged, are deferred to the planned DTG Core Trust Task Protocols specification (see [Related Specifications](#related-specifications)). Because the member is the issuer of the member-issued VMC, withdrawal of consent is in the member's hands and requires no cooperation from the community. It is also all-or-nothing — it withdraws the membership — and it does not of itself stop a community disclosing an identifier it already holds; what bounds that is the community's published disclosure practice (see [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone)). The open question left to that specification is where a verifier discovers the status of a member-issued VMC, which must be under the member's control rather than the community's trust registry, so that a member never depends on the community to invalidate their own credential. Until that mechanism exists, a verifier can confirm that an acknowledgement matches its grant but cannot learn that it has since been withdrawn. Two interim controls follow from `digestMultibase` binding the acknowledgement to the grant's claims: a short `validUntil` on the community-issued VMC forces periodic re-acknowledgement, because a re-issued grant carries different claims and therefore a different digest that the earlier acknowledgement no longer matches; and a short `validUntil` on the member-issued VMC bounds how long the community holds a presentable proof of the member's consent (see [Privacy Considerations](#privacy-considerations)).
+
+Where the member is itself a [[ref: VTC]] or [[ref: VTN]], the member-issued VMC MAY carry a `credentialStatus`. The status list MUST be one operated by the member, not by the community that issued the grant, so that withdrawing consent never depends on the community. A verifier checks it as [Security Considerations](#security-considerations) requires.
 
 #### Community-Anchored Zero-Knowledge Proof
 
@@ -621,7 +735,7 @@ Credentials expressing authority are defined separately: the [[ref: VAC]] is one
   "credentialSubject": {
     "id": "did:peer:2.Ez6LSbysKZ...",
     "delegation": {
-      "accepts": "zQmdfTbBqBPQ7VNxZEYEj14VmRuZBkqFbiwReogJgS1zR1n"
+      "accepts": "zQmayYjXD6kAGoo7JkNJQZ85XpSn3S1QpKHGvuFC5iJYEDB"
     }
   },
   "proof": { "//": "..." }
@@ -717,9 +831,19 @@ Condition 2 MAY be satisfied by either of two routes:
 
 Neither route is privileged in principle. A VRC whose issuer identifier is `pairwise` and distinct from the one its VMC names, presented with a valid community-anchored proof, is an edge on the same terms as one issued from the VMC's own subject identifier and presented by disclosure. Today's construction establishes the two memberships unevenly, however: for the holder's own membership (proof statement 2), the proof is equivalent to the holder disclosing their own completed VMC pair; for the counterparty's membership (proof statement 3), it currently establishes only that the community attested it, not that the counterparty acknowledged it — the same open status the note below records for the linkage between a `pairwise` identifier and its controller's VMC, and one that the trust task and ZK protocol work will need to close in the same pass (see [Community-Anchored Zero-Knowledge Proof](#community-anchored-zero-knowledge-proof)). Because the pairwise form is the one this specification RECOMMENDS on privacy grounds (see [Unilateral Relationship Identification](#unilateral-relationship-identification) and [Privacy Considerations](#privacy-considerations)), a definition of edge verifiability that admitted only the disclosure route would exclude the construction the specification recommends.
 
+Where a verifier expresses its anchor set by naming a [[ref: VTN]], and that VTN's members include other VTNs, which [[ref: VTCs]] the anchor set contains is a policy decision of the verifier and MUST NOT be inferred from the VTN's membership alone. Such a policy MUST identify the VTN, the version of its governance framework relied on, and the depth of nesting it follows; at each step only members whose membership is complete per [Membership Edge Completion](#membership-edge-completion) are included.
+
 Each half of an edge is issued and signed by its own issuer, and is evaluated independently under this section. Nothing here requires a single credential to carry signatures from both peers, requires both halves of an edge to satisfy this section, or requires them to satisfy it by the same route.
 
 **Note:** The identity linkage on which the proof route depends — that the party controlling the identifier appearing in the credential is the party holding the VMC under a different identifier — is not yet encoded by this credential model. Until that encoding is specified, the proof route states an intended design goal rather than an implementable construction, and implementations SHOULD expect the encoding to constrain the proof's witness data. It does not affect whether an edge established by that route counts.
+
+#### Relationship Admissibility
+
+Whether a [[ref: VRC]] issued by a member is accepted by that member's community depends on the community's policy: which [[ref: correlation scopes]] it accepts for the subject identifier, and whether it admits a subject that is not itself a member. *Accepted* here means that the community recognizes the credential under its own governance — by recording it, for example, or by counting it as a relationship among its members; it is the community's determination, separate from the verifier's determination defined above. A credential does not declare its subject's scope (see [Declaring a scope](#declaring-a-scope)), so a community applies the first of these to the scope the counterparty declares in the reciprocal half, or says it will declare before that half exists. An edge between members of two communities needs both communities' policies to admit it, and neither party can tell from the other's credentials whether they will. Without more, the first sign that an edge is inadmissible is a rejection after one half has already been issued — by which point its issuer has named a party who cannot reciprocate.
+
+A VTC whose members issue VRCs SHOULD therefore publish, in its governance framework or its trust registry, the correlation scopes it accepts for the subject of a VRC its members issue, and whether it admits subjects that are not members. These are properties of the community's policy rather than of any member, so publishing them discloses nothing about membership. A [[ref: VTA]] SHOULD make a counterparty community's published admissibility available to a member before the member issues its half of a cross-community edge. That is possible only where the counterparty has said which community it belongs to, since a published policy can be looked up only by someone who knows whose it is.
+
+Where admissibility cannot be established in advance — including where a party does not wish to name its community — the intended ordering is that neither party issues its half until both halves are known to be admissible, for example by exchanging and checking a commitment to each half before either is issued. That exchange is a trust task, and its definition is left to the planned DTG Core Trust Task Protocols specification (see [Related Specifications](#related-specifications)). Proving mutual admissibility without either party revealing its policy is zero-knowledge work and is not specified here.
 
 ## VIC (Verifiable Invitation Credential)
 
@@ -732,12 +856,12 @@ This section is normative.
 - `type` (array, REQUIRED): MUST include `"InvitationCredential"`
 - `issuer` (string, REQUIRED):
   - For VTC invitation: DID of the VTC, or of an authorized member (per policy)
-  - For VTN invitation: DID of the VTN, or of a member VTC (per policy)
+  - For VTN invitation: DID of the VTN, or of a member VTC or member VTN (per policy)
 - `issuerScope` (string, REQUIRED): `pairwise`, `directed` or `public`, per [Base Structure](#base-structure); where the issuer is the VTC or VTN itself, the scope that community declares for its own identifier — `directed` at minimum (see [VMC](#vmc-verifiable-membership-credential))
 - `credentialSubject` (object, REQUIRED):
   - `id` (string, REQUIRED):
     - For VTC invitation: DID of the prospective member, or of a prospective member VTC
-    - For VTN invitation: DID of the prospective member VTC
+    - For VTN invitation: DID of the prospective member VTC or member VTN
 
 **Example (VTC member invitation):**
 
@@ -1077,7 +1201,7 @@ It also removes a difficulty. A vetting statement is made before any edge exists
 
 **Scoped to one community.** `object.value.community` names the community whose vocabulary gives the statement its meaning. Another community reading the same statement has no defined meaning for it, and would count it only under a recognition policy of its own; one community's recognition does not carry to a third. The same applies to eligibility: that the issuer was eligible to vet is a fact about the named community.
 
-**The identity commitment.** The editor's note in [Digest Encoding](#digest-encoding) records that a digest over low-entropy content can be reversed by enumeration, and a digest of a legal name is exactly that. This profile salts its own member and leaves the members that section covers to the ZKP task force's blinding work.
+**The identity commitment.** [Salting](#salting) records that a digest over low-entropy content can be reversed by enumeration, and a digest of a legal name is exactly that. The credential's own `salt` protects digests *of* the statement, not a digest the statement carries over something else, so this profile salts its own member.
 
 - The applicant's software generates a random 32-byte salt once per application, and puts the same salt on every card of that application.
 - `identityCommitment` is the digest, encoded as in [Digest Encoding](#digest-encoding), of the JCS canonical form of an object holding the salt and the identity claims.
@@ -1191,7 +1315,7 @@ This ceiling and `maxAttenuation` are different controls and a chain MUST satisf
     "authority": {
       "scope": "did:webvh:z6Mkw...:example.com:rooms:7f3a",
       "actions": ["read"],
-      "parent": "zQmSfwf25HTvhmHve5VVWjwmQ9z7LFDWsB9hTweoieva2cd",
+      "parent": "zQmTmZDsQv1koUkjQe4BRskbks9dEt9wJ9sJmkrfREz5BQA",
       "maxAttenuation": 0
     },
     "purposes": { "scope": "listed", "purposes": ["taskExecution"] }
@@ -1379,7 +1503,7 @@ A grant is a PHC whether or not the member has acknowledged it. The member may p
 >
 > [Correlation Scope](#correlation-scope) makes the first of these the ordinary case rather than an edge case. A member who declares `pairwise` toward their community and `pairwise` toward a counterparty holds two identifiers that differ by construction, so a community-anchored proof must cross them rather than read one identifier out of both credentials.
 >
-> Separately, none of the digest-valued members fixed in [Digest Encoding](#digest-encoding) is salted, so a digest over low-entropy content can be reversed by enumeration where the referenced credential is not disclosed. Blinding them is cross-cutting work with the same task force.
+> Separately, the `salt` every credential carries (see [Salting](#salting)) stops a digest-valued member being reversed by enumeration, but a salted digest is still a stable value that links presentations of the credential carrying it, and a [[ref: VSC]]'s `predicate` stays enumerable. Hiding either is cross-cutting work with the same task force.
 >
 > The [ZKP task force](https://github.com/trustoverip/dtgwg-zkp-spec)'s work on these is visible in its working draft and construction catalogue, where records for common control, community-anchored composition, delegation chains and blinded binders bear on the dependencies above. That work is proposed rather than merged, and a catalogue record is a statement, its witness requirements, and the open questions around it, not a completed proof; the shared-subject and VAC-chain cases in particular still need their own mapping and evidence rather than inheriting one because common control appears in the catalogue. Glossary cross-references will follow once that specification is merged and its terms are published.
 >
@@ -1432,7 +1556,7 @@ A grant is a PHC whether or not the member has acknowledged it. The member may p
 
 1. **Pairwise really means pairwise.** Reusing one identifier across counterparties creates exactly the correlation a `pairwise` declaration promises to avoid. As required in [Unilateral Relationship Identification](#unilateral-relationship-identification), such reuse is prohibited, and it also falsifies a declaration the controller made — which is the more useful thing for a verifier to be able to say. A controller who wants an identifier to reach more than one counterparty should declare `directed` and say so, rather than declare `pairwise` and reuse it.
 2. **Intentional correlation via personas.** Correlation across relationships should occur only through a controller's deliberate assertion of a [[ref: persona]] (via a [[ref: VPC]]) or through an identifier its controller has deliberately declared `directed` or `public` — never as a side effect of credential structure.
-3. **What a community does with a member's identifier.** A member's declared scope constrains the member's own disclosure and nothing else. A community that publishes a member directory, or that presents a member-issued [[ref: VMC]] to a third party, widens the exposure of an identifier the member may have declared `pairwise`. This is why a VTC's governance is required to state its disclosure practice, and why a member's scope choice at join time is only as meaningful as that statement; see [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone).
+3. **What a community does with a member's identifier.** A member's declared scope constrains the member's own disclosure and nothing else. A community that publishes a member directory, or that presents a member-issued [[ref: VMC]] to a third party, widens the exposure of an identifier the member may have declared `pairwise`. This is why a VTC is required to state its disclosure practice and to keep to it, and why a member's scope choice at join time is only as meaningful as that statement; see [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone).
 4. **Correlation through the resolution layer.** Correlation does not require the credentials themselves. Where several of a party's narrow-scope identifiers resolve through common infrastructure — a shared web origin, a shared registry, or a shared set of DID log witnesses countersigning their updates — that infrastructure can associate identifiers that the credential structure was designed to keep apart, and can observe when each is used. Choosing a DID method for these is therefore a privacy decision as much as a key management one; see [DID Method Considerations](#did-method-considerations).
 
 ### Disclosure
@@ -1440,7 +1564,7 @@ A grant is a PHC whether or not the member has acknowledged it. The member may p
 5. **Minimal disclosure.** DTG credential schemas are intentionally minimal so that holders can satisfy common predicates (membership, relationship existence) using zero-knowledge or selective disclosure mechanisms without revealing underlying DIDs or credential contents.
 6. **ZKPs by default.** Implementations should use ZKP presentation by default so that privacy preservation does not require any extra effort on behalf of users.
 7. **Witness data.** The optional `witnessContext` of a [[ref: VWC]] may reveal information about where and when parties met. Issuers should include only what the witnessing purpose requires, and holders should be able to withhold `witnessContext` details when proving the attestation.
-8. **The acknowledgement as a disclosure artifact.** A member-issued VMC is a signed, transferable credential naming both the member and the community, and it is held by the community. It exists so that a community cannot assert a membership it is unable to prove — but the same property lets the community prove that membership to a third party without the member's involvement, which a community-issued VMC alone did not allow. Members should treat issuing an acknowledgement as a durable and delegable disclosure of the membership. The acknowledgement is issued from the same identifier the grant names as its subject, so the exposure it carries is the exposure of whatever scope the member chose for joining — a `pairwise` identifier confines it to this community, and a `directed` or `public` one carries the membership into every context that identifier reaches (see items 1 and 3). A member may also bound the disclosure with a short `validUntil` (see the editor's note in [Membership Edge Completion](#membership-edge-completion)). This specification defines no selective-disclosure or zero-knowledge form for the acknowledgement, so a community proving membership to a third party currently discloses the whole credential.
+8. **The acknowledgement as a disclosure artifact.** A member-issued VMC is a signed, transferable credential naming both the member and the community, and it is held by the community. It exists so that a community cannot assert a membership it is unable to prove — but the same property lets the community prove that membership to a third party without the member's involvement, which a community-issued VMC alone did not allow. Whether it may is bounded by the disclosure practice the community published when the member joined, and a community that respects declared scope does not present the acknowledgement of a `pairwise` or `directed` member at all (see [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone)). Members should treat issuing an acknowledgement as a durable and delegable disclosure of the membership. The acknowledgement is issued from the same identifier the grant names as its subject, so the exposure it carries is the exposure of whatever scope the member chose for joining — a `pairwise` identifier confines it to this community, and a `directed` or `public` one carries the membership into every context that identifier reaches (see items 1 and 3). A member may also bound the disclosure with a short `validUntil` (see the editor's note in [Membership Edge Completion](#membership-edge-completion)). This specification defines no selective-disclosure or zero-knowledge form for the acknowledgement, so a community proving membership to a third party currently discloses the whole credential.
 9. **Effective disclosure of an edge.** A declared scope constrains only the disclosure of the party who declared it. Each half of an edge is issued by its own party, under an identifier whose scope that party chose; neither party controls, and neither can necessarily discover, what the other does with its own half. An edge's effective disclosure is therefore the wider of its two halves' scopes, not the narrower: a correctly `pairwise` half is still correlated to a named party if the counterparty published the opposing half under a `directed` or `public` identifier. Implementations should compute the privacy of an edge over both halves, not from the half they issued, and should not represent a `pairwise` half as making the edge pairwise. The same reasoning applies to any joint presentation: what a set of credentials discloses together may exceed what any of them discloses alone.
 
 ### Delegation and authority chains
@@ -1458,13 +1582,14 @@ This specification deliberately delegates most policy decisions to the governanc
 
 1. Membership criteria, invitation policies, and identity-proofing requirements (including acceptable [[ref: IDVPs]] and [[ref: IDVCs]]) are defined by each community's governance framework and published via trust registries.
 2. Whether a [[ref: VMC]] qualifies as a [[ref: PHC]] is a governance determination, not a schema property.
-3. *Whether* member identifiers are disclosed beyond the [[ref: VTA]] is a governance determination; that a VTC **state** its answer is a normative requirement on the VTC as issuer, not a governance option, because it decides whether a member's `pairwise` declaration remains truthful once the membership exists. See [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone).
+3. *Whether* member identifiers are disclosed beyond the [[ref: VTA]] is a governance determination; that a VTC **state** its answer, show it to a prospective member before they choose a scope, and **keep to it** for members who joined under it are normative requirements on the VTC as issuer, not governance options, because they decide whether a member's `pairwise` declaration remains truthful once the membership exists. A VTC may instead commit to respecting each member's declared scope. See [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone).
 4. Predicate vocabularies beyond the profiles this specification defines, the endorsement vocabulary used under `dtg:endorses`, and the witnessing policies under which `dtg:witnessed` statements are issued, are defined by the governing VTC or VTN (see [Predicate Profiles](#predicate-profiles)). Which vocabularies a verifier accepts is likewise a governance decision, applied through the verifier's configuration.
 5. Delegation scope vocabularies for [[ref: VDCs]], the status mechanism used for their revocation, the freshness window that determines when a VDC must carry `credentialStatus`, whether re-delegation is permitted for particular acts, and whether delegated acts are recognized at all where personhood is required, are defined by the governing VTC or VTN.
 6. Whether a delegate must independently qualify — hold a [[ref: VMC]] of its own, or meet the same requirements as any other actor — before it may act in another's name is a governance determination, not a property of the VDC. A VDC establishes only that the appointment was made; see [How a Delegation Composes with Authority](#how-a-delegation-composes-with-authority).
 7. Action vocabularies for [[ref: VACs]] at a scope, the status mechanism used for their revocation, the freshness window that determines when a VAC must carry `credentialStatus` and how recently a verifier must have checked it, and whether status is required outright for a class of authority, are defined by the party governing that scope — a VTC or VTN through its governance framework, or another [[ref: DTG node]] through whatever it publishes for the scope it governs. See [Withdrawal](#withdrawal).
 8. Whether the subject of an attenuated [[ref: VAC]] must independently qualify — hold a [[ref: VMC]] at the scope, or meet whatever the scope asks of any other actor — before authority derived from another party's grant is honoured, is a governance determination rather than a property of the VAC. Attenuation establishes only that the authority was narrowed by someone entitled to narrow it; whether the party now holding it is one the scope will deal with is a separate question, and the counterpart of the same determination for delegates in item 6. See [Attenuation](#attenuation).
 9. New credential types proposed by higher-layer trust task protocol specifications are expected to be coordinated between the DTGWG task forces responsible for credentials and trust tasks.
+10. Which correlation scopes a VTC accepts for the subject of a member-issued [[ref: VRC]], and whether it admits subjects that are not members, are governance determinations; that a VTC publish them is what lets a counterparty determine admissibility before issuing its own half of an edge. See [Relationship Admissibility](#relationship-admissibility).
 
 ## Internationalization Considerations
 
@@ -1486,7 +1611,7 @@ This specification defines normative requirements, using the keywords defined in
 
 ### Conformance Targets
 
-1. **Issuers** — entities that issue DTG credentials. A conforming issuer MUST produce credentials that satisfy the [Base Structure](#base-structure) and the schema of the concrete credential type — for a [[ref: VSC]], including the constraints of its predicate's profile — including the `taskContext` requirements of [Trust Task Context Binding](#trust-task-context-binding). A conforming issuer MUST declare the [[ref: correlation scope]] of its identifier in `issuerScope` on every credential it issues and MUST satisfy the declaration requirements of [Correlation Scope](#correlation-scope); a conforming issuer that is a [[ref: VTC]] issuing [[ref: VMCs]] MUST also publish its member-identifier disclosure practice as [a scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone) requires.
+1. **Issuers** — entities that issue DTG credentials. A conforming issuer MUST produce credentials that satisfy the [Base Structure](#base-structure) and the schema of the concrete credential type — for a [[ref: VSC]], including the constraints of its predicate's profile — including the `taskContext` requirements of [Trust Task Context Binding](#trust-task-context-binding). A conforming issuer MUST declare the [[ref: correlation scope]] of its identifier in `issuerScope` on every credential it issues and MUST satisfy the declaration requirements of [Correlation Scope](#correlation-scope); a conforming issuer that is a [[ref: VTC]] issuing [[ref: VMCs]] MUST also publish its member-identifier disclosure practice, ensure it is made available to prospective members, and keep to it, as [A scope the controller cannot declare alone](#a-scope-the-controller-cannot-declare-alone) requires.
 2. **Holders** — entities that store and present DTG credentials. A conforming holder MUST present credentials without altering their contents and, when presenting a `taskContext`-bearing credential as evidence of task completion, MUST include matching outcome evidence with the presentation, as [Outcome Interpretability](#outcome-interpretability) requires.
 3. **Verifiers** — entities that verify DTG credentials and presentations. A conforming verifier MUST implement the verification requirements of the [Security Considerations](#security-considerations) and the outcome interpretability rule of [Trust Task Context Binding](#trust-task-context-binding), and per [W3C Verifiable Credentials Version Support](#w3c-verifiable-credentials-version-support) MUST support W3C VC Data Model v2.0 verification and SHOULD accept and verify v1.1 credentials. A conforming verifier MUST reject a credential whose `issuerScope` is absent or invalid, as [Base Structure](#base-structure) requires, and MUST apply the verifier requirements of [Correlation Scope](#correlation-scope) to the declared scope. A verifier that accepts [[ref: VACs]] MUST additionally implement the chain verification rule of [Attenuation](#attenuation), the status-checking rule of [Withdrawal](#withdrawal), and the key-control rule of [Invocation](#invocation). A verifier that accepts [[ref: VSCs]] MUST additionally implement [Predicate Handling](#predicate-handling) and the bounds of [What Verification Establishes](#what-verification-establishes).
 
